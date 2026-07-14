@@ -45,6 +45,40 @@ async function main() {
     }),
   ]);
 
+  // Geography: countries → regions → cities
+  const turkmenistan = await prisma.country.create({
+    data: { name: "Turkmenistan", code: "TM" },
+  });
+  const turkiye = await prisma.country.create({
+    data: { name: "Türkiye", code: "TR" },
+  });
+  const uae = await prisma.country.create({
+    data: { name: "United Arab Emirates", code: "AE" },
+  });
+
+  const [ahal, balkan, mary, marmara] = await Promise.all([
+    prisma.region.create({ data: { name: "Ahal", countryId: turkmenistan.id } }),
+    prisma.region.create({ data: { name: "Balkan", countryId: turkmenistan.id } }),
+    prisma.region.create({ data: { name: "Mary", countryId: turkmenistan.id } }),
+    prisma.region.create({ data: { name: "Marmara", countryId: turkiye.id } }),
+  ]);
+
+  const [ashgabat, awaza, maryCity, istanbul, dubai] = await Promise.all([
+    prisma.city.create({
+      data: { name: "Ashgabat", countryId: turkmenistan.id, regionId: ahal.id },
+    }),
+    prisma.city.create({
+      data: { name: "Awaza", countryId: turkmenistan.id, regionId: balkan.id },
+    }),
+    prisma.city.create({
+      data: { name: "Mary", countryId: turkmenistan.id, regionId: mary.id },
+    }),
+    prisma.city.create({
+      data: { name: "Istanbul", countryId: turkiye.id, regionId: marmara.id },
+    }),
+    prisma.city.create({ data: { name: "Dubai", countryId: uae.id } }),
+  ]);
+
   const [cityTour, airportTransfer, desertSafari] = await Promise.all([
     prisma.tour.create({
       data: {
@@ -54,6 +88,7 @@ async function main() {
         durationDays: 1,
         basePrice: 95,
         capacity: 30,
+        cityId: ashgabat.id,
       },
     }),
     prisma.tour.create({
@@ -64,6 +99,7 @@ async function main() {
         durationDays: 1,
         basePrice: 45,
         capacity: 6,
+        cityId: ashgabat.id,
       },
     }),
     prisma.tour.create({
@@ -74,6 +110,7 @@ async function main() {
         durationDays: 3,
         basePrice: 480,
         capacity: 12,
+        cityId: maryCity.id,
       },
     }),
   ]);
@@ -93,6 +130,23 @@ async function main() {
     }),
     prisma.driver.create({
       data: { name: "Maria Lopez", phone: "+90 532 000 0002", licenseNo: "D-771203" },
+    }),
+  ]);
+
+  const [aina, kerim] = await Promise.all([
+    prisma.guide.create({
+      data: {
+        name: "Aina Berdiyeva",
+        phone: "+993 65 000002",
+        languages: "English, Russian, Turkmen",
+      },
+    }),
+    prisma.guide.create({
+      data: {
+        name: "Kerim Atayev",
+        phone: "+993 65 000003",
+        languages: "English, German",
+      },
     }),
   ]);
 
@@ -147,6 +201,59 @@ async function main() {
     ],
   });
 
+  // Dispatch trips: one live today, one scheduled with the city-tour booking
+  function utcDay(offsetDays) {
+    const d = new Date(now + offsetDays * day);
+    d.setUTCHours(0, 0, 0, 0);
+    return d;
+  }
+
+  await prisma.trip.create({
+    data: {
+      date: utcDay(0),
+      pickupTime: "09:00",
+      pickupLocation: "Hotel Arkadag, lobby",
+      dropoffLocation: "Ashgabat International Airport, T1",
+      fromCityId: ashgabat.id,
+      toCityId: ashgabat.id,
+      vehicleId: sprinter.id,
+      driverId: maria.id,
+      pax: 3,
+      status: "EN_ROUTE",
+      notes: "Ad-hoc airport transfer, flight T5 561.",
+    },
+  });
+
+  await prisma.trip.create({
+    data: {
+      bookingId: b1.id,
+      date: utcDay(3),
+      pickupTime: "08:30",
+      pickupLocation: "Hotel pickup",
+      fromCityId: ashgabat.id,
+      toCityId: ashgabat.id,
+      vehicleId: sprinter.id,
+      driverId: ali.id,
+      guideId: aina.id,
+      pax: 2,
+      status: "ASSIGNED",
+    },
+  });
+
+  await prisma.trip.create({
+    data: {
+      bookingId: b3.id,
+      date: utcDay(20),
+      pickupTime: "07:00",
+      fromCityId: ashgabat.id,
+      toCityId: maryCity.id,
+      guideId: kerim.id,
+      pax: 10,
+      status: "SCHEDULED",
+      notes: "Coach to be confirmed after group size is final.",
+    },
+  });
+
   await prisma.communication.createMany({
     data: [
       {
@@ -173,7 +280,9 @@ async function main() {
     ],
   });
 
-  console.log("Seeded demo data: 3 customers, 3 products, 3 bookings, fleet & drivers.");
+  console.log(
+    "Seeded demo data: customers, products, bookings, fleet, drivers, guides, destinations & dispatch trips."
+  );
 }
 
 main()

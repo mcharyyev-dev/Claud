@@ -31,7 +31,38 @@ model Tour {
   basePrice    Float     @default(0)
   capacity     Int       @default(0)
   active       Boolean   @default(true)
+  city         City?     @relation(fields: [cityId], references: [id])
+  cityId       Int?
   bookings     Booking[]
+}
+
+model Country {
+  id      Int      @id @default(autoincrement())
+  name    String   @unique
+  // ISO code, e.g. TM, TR, AE
+  code    String?
+  regions Region[]
+  cities  City[]
+}
+
+model Region {
+  id        Int     @id @default(autoincrement())
+  name      String
+  country   Country @relation(fields: [countryId], references: [id])
+  countryId Int
+  cities    City[]
+}
+
+model City {
+  id        Int     @id @default(autoincrement())
+  name      String
+  country   Country @relation(fields: [countryId], references: [id])
+  countryId Int
+  region    Region? @relation(fields: [regionId], references: [id])
+  regionId  Int?
+  tours     Tour[]
+  tripsFrom Trip[]  @relation("TripFromCity")
+  tripsTo   Trip[]  @relation("TripToCity")
 }
 
 model Vehicle {
@@ -44,6 +75,7 @@ model Vehicle {
   // AVAILABLE | ON_TRIP | MAINTENANCE
   status      String    @default("AVAILABLE")
   bookings    Booking[]
+  trips       Trip[]
 }
 
 model Driver {
@@ -54,6 +86,45 @@ model Driver {
   // AVAILABLE | ON_TRIP | OFF_DUTY
   status    String    @default("AVAILABLE")
   bookings  Booking[]
+  trips     Trip[]
+}
+
+model Guide {
+  id        Int       @id @default(autoincrement())
+  name      String
+  phone     String?
+  // e.g. "English, Russian, Turkmen"
+  languages String?
+  // AVAILABLE | ON_TOUR | OFF_DUTY
+  status    String    @default("AVAILABLE")
+  bookings  Booking[]
+  trips     Trip[]
+}
+
+model Trip {
+  id              Int      @id @default(autoincrement())
+  booking         Booking? @relation(fields: [bookingId], references: [id])
+  bookingId       Int?
+  date            DateTime
+  // e.g. "08:30"
+  pickupTime      String?
+  pickupLocation  String?
+  dropoffLocation String?
+  fromCity        City?    @relation("TripFromCity", fields: [fromCityId], references: [id])
+  fromCityId      Int?
+  toCity          City?    @relation("TripToCity", fields: [toCityId], references: [id])
+  toCityId        Int?
+  vehicle         Vehicle? @relation(fields: [vehicleId], references: [id])
+  vehicleId       Int?
+  driver          Driver?  @relation(fields: [driverId], references: [id])
+  driverId        Int?
+  guide           Guide?   @relation(fields: [guideId], references: [id])
+  guideId         Int?
+  pax             Int      @default(1)
+  // SCHEDULED | ASSIGNED | EN_ROUTE | COMPLETED | CANCELLED
+  status          String   @default("SCHEDULED")
+  notes           String?
+  createdAt       DateTime @default(now())
 }
 
 model Booking {
@@ -67,6 +138,8 @@ model Booking {
   vehicleId      Int?
   driver         Driver?         @relation(fields: [driverId], references: [id])
   driverId       Int?
+  guide          Guide?          @relation(fields: [guideId], references: [id])
+  guideId        Int?
   startDate      DateTime
   endDate        DateTime?
   pax            Int             @default(1)
@@ -78,6 +151,7 @@ model Booking {
   createdAt      DateTime        @default(now())
   payments       Payment[]
   communications Communication[]
+  trips          Trip[]
 }
 
 model Payment {
