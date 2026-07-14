@@ -7,10 +7,19 @@ import { StatusBadge } from "@/components/StatusBadge";
 export const dynamic = "force-dynamic";
 
 export default async function ToursPage() {
-  const tours = await prisma.tour.findMany({
-    include: { _count: { select: { bookings: true } } },
-    orderBy: { name: "asc" },
-  });
+  const [tours, cities] = await Promise.all([
+    prisma.tour.findMany({
+      include: {
+        city: { include: { country: true } },
+        _count: { select: { bookings: true } },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.city.findMany({
+      include: { country: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
 
   return (
     <>
@@ -50,6 +59,17 @@ export default async function ToursPage() {
             Capacity (pax)
             <input type="number" name="capacity" min={0} defaultValue={0} />
           </label>
+          <label className="field">
+            Destination city
+            <select name="cityId" defaultValue={0}>
+              <option value={0}>— none —</option>
+              {cities.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}, {c.country.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="field field-full">
             Description
             <input type="text" name="description" placeholder="Full-day guided tour incl. lunch…" />
@@ -69,6 +89,7 @@ export default async function ToursPage() {
               <tr>
                 <th>Name</th>
                 <th>Type</th>
+                <th>Destination</th>
                 <th>Duration</th>
                 <th>Base price</th>
                 <th>Capacity</th>
@@ -87,6 +108,7 @@ export default async function ToursPage() {
                   <td>
                     <StatusBadge value={t.type} />
                   </td>
+                  <td>{t.city ? `${t.city.name}, ${t.city.country.name}` : "—"}</td>
                   <td>
                     {t.durationDays} day{t.durationDays > 1 ? "s" : ""}
                   </td>

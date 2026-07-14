@@ -9,10 +9,13 @@ export const metadata: Metadata = {
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: "◈" },
+  { href: "/dispatch", label: "Dispatch", icon: "📡" },
   { href: "/bookings", label: "Bookings", icon: "🗓" },
   { href: "/customers", label: "Customers", icon: "👤" },
   { href: "/tours", label: "Tours & Transfers", icon: "🧭" },
-  { href: "/fleet", label: "Fleet & Drivers", icon: "🚌" },
+  { href: "/fleet", label: "Fleet", icon: "🚌" },
+  { href: "/team", label: "Drivers & Guides", icon: "🧑‍✈️" },
+  { href: "/destinations", label: "Destinations", icon: "🌍" },
 ];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

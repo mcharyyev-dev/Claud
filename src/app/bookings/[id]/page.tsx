@@ -27,7 +27,7 @@ export default async function BookingDetailPage({
   const bookingId = Number(id);
   if (!Number.isInteger(bookingId)) notFound();
 
-  const [booking, vehicles, drivers] = await Promise.all([
+  const [booking, vehicles, drivers, guides] = await Promise.all([
     prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
@@ -35,12 +35,14 @@ export default async function BookingDetailPage({
         tour: true,
         vehicle: true,
         driver: true,
+        guide: true,
         payments: { orderBy: { paidAt: "desc" } },
         communications: { orderBy: { at: "desc" } },
       },
     }),
     prisma.vehicle.findMany({ orderBy: { name: "asc" } }),
     prisma.driver.findMany({ orderBy: { name: "asc" } }),
+    prisma.guide.findMany({ orderBy: { name: "asc" } }),
   ]);
 
   if (!booking) notFound();
@@ -117,7 +119,7 @@ export default async function BookingDetailPage({
         </div>
 
         <div className="card">
-          <h2>Vehicle &amp; driver</h2>
+          <h2>Vehicle, driver &amp; guide</h2>
           <dl className="meta-list" style={{ marginBottom: 14 }}>
             <div>
               <dt>Vehicle</dt>
@@ -126,6 +128,10 @@ export default async function BookingDetailPage({
             <div>
               <dt>Driver</dt>
               <dd>{booking.driver ? booking.driver.name : "Not assigned"}</dd>
+            </div>
+            <div>
+              <dt>Tour guide</dt>
+              <dd>{booking.guide ? booking.guide.name : "Not assigned"}</dd>
             </div>
           </dl>
           <form action={assignBookingResources} className="grid">
@@ -148,6 +154,18 @@ export default async function BookingDetailPage({
                 {drivers.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Tour guide
+              <select name="guideId" defaultValue={booking.guideId ?? 0}>
+                <option value={0}>— none —</option>
+                {guides.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                    {g.languages ? ` (${g.languages})` : ""}
                   </option>
                 ))}
               </select>

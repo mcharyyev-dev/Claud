@@ -17,6 +17,18 @@ export const PAYMENT_METHODS = ["CASH", "CARD", "BANK_TRANSFER", "ONLINE"] as co
 
 export const COMM_CHANNELS = ["PHONE", "EMAIL", "WHATSAPP", "IN_PERSON"] as const;
 
+export const TRIP_STATUSES = [
+  "SCHEDULED",
+  "ASSIGNED",
+  "EN_ROUTE",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+
+export const DRIVER_STATUSES = ["AVAILABLE", "ON_TRIP", "OFF_DUTY"] as const;
+
+export const GUIDE_STATUSES = ["AVAILABLE", "ON_TOUR", "OFF_DUTY"] as const;
+
 export function labelize(value: string): string {
   return value
     .toLowerCase()
