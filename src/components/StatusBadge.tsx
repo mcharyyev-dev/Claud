@@ -1,6 +1,10 @@
 import { labelize } from "@/lib/constants";
 
 const COLORS: Record<string, string> = {
+  UNASSIGNED: "badge-amber",
+  ASSIGNED: "badge-blue",
+  DISPATCHED: "badge-violet",
+  EN_ROUTE: "badge-cyan",
   INQUIRY: "badge-slate",
   QUOTED: "badge-amber",
   CONFIRMED: "badge-blue",

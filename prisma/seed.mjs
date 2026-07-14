@@ -173,7 +173,83 @@ async function main() {
     ],
   });
 
-  console.log("Seeded demo data: 3 customers, 3 products, 3 bookings, fleet & drivers.");
+  const today = new Date();
+  const at = (hours, minutes = 0, dayOffset = 0) =>
+    new Date(
+      today.getFullYear(),
+      today.getMonth(),
+      today.getDate() + dayOffset,
+      hours,
+      minutes
+    );
+
+  await Promise.all([
+    prisma.trip.create({
+      data: {
+        ref: "TR-2026-0001",
+        bookingId: b1.id,
+        title: "City Highlights Tour — Jane Smith",
+        pickup: "Hotel Grand, lobby",
+        dropoff: "Old Town square",
+        scheduledAt: at(8, 30),
+        endAt: at(17, 0),
+        pax: 2,
+        vehicleId: sprinter.id,
+        driverId: ali.id,
+        status: "DISPATCHED",
+        notes: "Guest prefers front seats.",
+        dispatchedAt: at(8, 0),
+      },
+    }),
+    prisma.trip.create({
+      data: {
+        ref: "TR-2026-0002",
+        bookingId: b2.id,
+        title: "Airport pickup — Acme Corp",
+        pickup: "Airport Terminal 2, arrivals",
+        dropoff: "Hilton Downtown",
+        scheduledAt: at(14, 15),
+        endAt: at(15, 30),
+        pax: 4,
+        vehicleId: coach.id,
+        driverId: maria.id,
+        status: "ASSIGNED",
+        notes: "Flight LH1302 — name sign at arrivals.",
+      },
+    }),
+    prisma.trip.create({
+      data: {
+        ref: "TR-2026-0003",
+        title: "Cruise terminal shuttle",
+        pickup: "Cruise terminal, gate B",
+        dropoff: "City center hotels",
+        scheduledAt: at(18, 0),
+        pax: 12,
+        status: "UNASSIGNED",
+        notes: "Walk-in group — collect payment on board.",
+      },
+    }),
+    prisma.trip.create({
+      data: {
+        ref: "TR-2026-0004",
+        title: "Morning airport run",
+        pickup: "Hotel Panorama",
+        dropoff: "Airport Terminal 1",
+        scheduledAt: at(6, 0, -1),
+        endAt: at(7, 0, -1),
+        pax: 3,
+        vehicleId: sprinter.id,
+        driverId: maria.id,
+        status: "COMPLETED",
+        dispatchedAt: at(5, 45, -1),
+        completedAt: at(7, 5, -1),
+      },
+    }),
+  ]);
+
+  console.log(
+    "Seeded demo data: 3 customers, 3 products, 3 bookings, fleet & drivers, 4 dispatch trips."
+  );
 }
 
 main()

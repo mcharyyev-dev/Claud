@@ -15,6 +15,13 @@ export function formatDate(date: Date | null | undefined): string {
   }).format(date);
 }
 
+export function formatTime(date: Date): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
 export function formatDateTime(date: Date): string {
   return new Intl.DateTimeFormat("en-GB", {
     day: "2-digit",

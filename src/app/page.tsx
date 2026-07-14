@@ -11,7 +11,10 @@ export default async function DashboardPage() {
   const in7days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-  const [customerCount, upcoming, statusCounts, monthPayments, recentBookings] =
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
+
+  const [customerCount, upcoming, statusCounts, monthPayments, recentBookings, tripsToday] =
     await Promise.all([
       prisma.customer.count(),
       prisma.booking.findMany({
@@ -31,6 +34,9 @@ export default async function DashboardPage() {
         include: { customer: true, tour: true },
         orderBy: { createdAt: "desc" },
         take: 8,
+      }),
+      prisma.trip.count({
+        where: { scheduledAt: { gte: todayStart, lt: todayEnd } },
       }),
     ]);
 
@@ -66,6 +72,12 @@ export default async function DashboardPage() {
           <div className="stat-value">
             {formatMoney(monthPayments._sum.amount ?? 0)}
           </div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">
+            <Link href="/dispatch">Trips today</Link>
+          </div>
+          <div className="stat-value">{tripsToday}</div>
         </div>
         <div className="stat">
           <div className="stat-label">Customers</div>

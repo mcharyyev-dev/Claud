@@ -5,9 +5,10 @@ import {
   addCommunication,
   addPayment,
   assignBookingResources,
+  createTrip,
   updateBookingStatus,
 } from "@/lib/actions";
-import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, formatTime } from "@/lib/format";
 import {
   BOOKING_STATUSES,
   COMM_CHANNELS,
@@ -37,6 +38,10 @@ export default async function BookingDetailPage({
         driver: true,
         payments: { orderBy: { paidAt: "desc" } },
         communications: { orderBy: { at: "desc" } },
+        trips: {
+          include: { vehicle: true, driver: true },
+          orderBy: { scheduledAt: "asc" },
+        },
       },
     }),
     prisma.vehicle.findMany({ orderBy: { name: "asc" } }),
@@ -47,6 +52,12 @@ export default async function BookingDetailPage({
 
   const paid = booking.payments.reduce((sum, p) => sum + p.amount, 0);
   const balance = booking.totalPrice - paid;
+
+  const start = booking.startDate;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const tripDefaultStart = `${start.getFullYear()}-${pad(start.getMonth() + 1)}-${pad(
+    start.getDate()
+  )}T09:00`;
 
   return (
     <>
@@ -159,6 +170,81 @@ export default async function BookingDetailPage({
             </div>
           </form>
         </div>
+      </div>
+
+      <div className="card">
+        <h2>Dispatch trips</h2>
+        {booking.trips.length === 0 ? (
+          <p className="empty">No trips scheduled for this booking yet.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Ref</th>
+                <th>When</th>
+                <th>Trip</th>
+                <th>Route</th>
+                <th>Vehicle / Driver</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {booking.trips.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.ref}</td>
+                  <td>
+                    {formatDate(t.scheduledAt)} {formatTime(t.scheduledAt)}
+                  </td>
+                  <td>{t.title}</td>
+                  <td>
+                    {t.pickup}
+                    {t.dropoff ? ` → ${t.dropoff}` : ""}
+                  </td>
+                  <td>
+                    {t.vehicle?.name ?? "—"} / {t.driver?.name ?? "—"}
+                  </td>
+                  <td>
+                    <StatusBadge value={t.status} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <form action={createTrip} className="grid" style={{ marginTop: 14 }}>
+          <input type="hidden" name="bookingId" value={booking.id} />
+          <input type="hidden" name="redirectTo" value={`/bookings/${booking.id}`} />
+          <label className="field">
+            Title
+            <input
+              type="text"
+              name="title"
+              required
+              defaultValue={`${booking.tour.name} — ${booking.customer.name}`}
+            />
+          </label>
+          <label className="field">
+            Pickup
+            <input type="text" name="pickup" required placeholder="Hotel lobby…" />
+          </label>
+          <label className="field">
+            Drop-off
+            <input type="text" name="dropoff" placeholder="Optional" />
+          </label>
+          <label className="field">
+            Starts
+            <input type="datetime-local" name="scheduledAt" required defaultValue={tripDefaultStart} />
+          </label>
+          <label className="field">
+            Passengers
+            <input type="number" name="pax" min={1} defaultValue={booking.pax} />
+          </label>
+          <div>
+            <button type="submit" className="secondary">
+              Schedule trip
+            </button>
+          </div>
+        </form>
       </div>
 
       <div className="two-col">

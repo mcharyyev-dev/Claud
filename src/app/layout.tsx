@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: "◈" },
+  { href: "/dispatch", label: "Dispatch", icon: "📡" },
   { href: "/bookings", label: "Bookings", icon: "🗓" },
   { href: "/customers", label: "Customers", icon: "👤" },
   { href: "/tours", label: "Tours & Transfers", icon: "🧭" },

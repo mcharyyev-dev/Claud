@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "./db";
+import { ACTIVE_TRIP_STATUSES } from "./constants";
 
 function str(formData: FormData, key: string): string {
   return (formData.get(key) as string | null)?.trim() ?? "";
@@ -118,6 +119,199 @@ export async function addPayment(formData: FormData) {
   });
   revalidatePath(`/bookings/${bookingId}`);
   revalidatePath("/");
+}
+
+// ---------- Dispatch ----------
+
+// Trips without an explicit end time block their resources for this long.
+const TRIP_DEFAULT_DURATION_MS = 2 * 60 * 60 * 1000;
+
+function tripWindow(trip: { scheduledAt: Date; endAt: Date | null }): [number, number] {
+  const start = trip.scheduledAt.getTime();
+  return [start, trip.endAt ? trip.endAt.getTime() : start + TRIP_DEFAULT_DURATION_MS];
+}
+
+async function nextTripRef(): Promise<string> {
+  const count = await prisma.trip.count();
+  const year = new Date().getFullYear();
+  return `TR-${year}-${String(count + 1).padStart(4, "0")}`;
+}
+
+async function findAssignmentConflict(
+  tripId: number | null,
+  vehicleId: number | null,
+  driverId: number | null,
+  start: number,
+  end: number
+): Promise<string | null> {
+  const resourceFilters = [
+    ...(vehicleId ? [{ vehicleId }] : []),
+    ...(driverId ? [{ driverId }] : []),
+  ];
+  if (resourceFilters.length === 0) return null;
+
+  const candidates = await prisma.trip.findMany({
+    where: {
+      ...(tripId ? { id: { not: tripId } } : {}),
+      status: { in: [...ACTIVE_TRIP_STATUSES] },
+      OR: resourceFilters,
+    },
+    include: { vehicle: true, driver: true },
+  });
+
+  for (const other of candidates) {
+    const [otherStart, otherEnd] = tripWindow(other);
+    if (otherStart < end && otherEnd > start) {
+      const resource =
+        vehicleId && other.vehicleId === vehicleId
+          ? `Vehicle "${other.vehicle?.name}"`
+          : `Driver "${other.driver?.name}"`;
+      return `${resource} is already booked on trip ${other.ref} (${other.title}) in that time window.`;
+    }
+  }
+  return null;
+}
+
+function dispatchUrl(date: string, error?: string): string {
+  return `/dispatch?date=${date}${error ? `&error=${encodeURIComponent(error)}` : ""}`;
+}
+
+export async function createTrip(formData: FormData) {
+  const scheduledRaw = str(formData, "scheduledAt");
+  const endRaw = str(formData, "endAt");
+  const scheduledAt = new Date(scheduledRaw);
+  const endAt = endRaw ? new Date(endRaw) : null;
+  const vehicleId = num(formData, "vehicleId");
+  const driverId = num(formData, "driverId");
+  const bookingId = num(formData, "bookingId");
+  const redirectTo = optional(formData, "redirectTo");
+  const boardDate = scheduledRaw.slice(0, 10);
+
+  const conflict = await findAssignmentConflict(
+    null,
+    vehicleId > 0 ? vehicleId : null,
+    driverId > 0 ? driverId : null,
+    ...tripWindow({ scheduledAt, endAt })
+  );
+  if (conflict) redirect(dispatchUrl(boardDate, conflict));
+
+  await prisma.trip.create({
+    data: {
+      ref: await nextTripRef(),
+      bookingId: bookingId > 0 ? bookingId : null,
+      title: str(formData, "title"),
+      pickup: str(formData, "pickup"),
+      dropoff: optional(formData, "dropoff"),
+      scheduledAt,
+      endAt,
+      pax: num(formData, "pax", 1),
+      vehicleId: vehicleId > 0 ? vehicleId : null,
+      driverId: driverId > 0 ? driverId : null,
+      status: vehicleId > 0 || driverId > 0 ? "ASSIGNED" : "UNASSIGNED",
+      notes: optional(formData, "notes"),
+    },
+  });
+  revalidatePath("/dispatch");
+  if (bookingId > 0) revalidatePath(`/bookings/${bookingId}`);
+  redirect(redirectTo ?? dispatchUrl(boardDate));
+}
+
+export async function assignTrip(formData: FormData) {
+  const id = num(formData, "id");
+  const vehicleId = num(formData, "vehicleId");
+  const driverId = num(formData, "driverId");
+  const boardDate = str(formData, "date");
+
+  const trip = await prisma.trip.findUniqueOrThrow({ where: { id } });
+  const conflict = await findAssignmentConflict(
+    id,
+    vehicleId > 0 ? vehicleId : null,
+    driverId > 0 ? driverId : null,
+    ...tripWindow(trip)
+  );
+  if (conflict) redirect(dispatchUrl(boardDate, conflict));
+
+  const hasResources = vehicleId > 0 || driverId > 0;
+  await prisma.trip.update({
+    where: { id },
+    data: {
+      vehicleId: vehicleId > 0 ? vehicleId : null,
+      driverId: driverId > 0 ? driverId : null,
+      status:
+        trip.status === "UNASSIGNED" && hasResources
+          ? "ASSIGNED"
+          : trip.status === "ASSIGNED" && !hasResources
+            ? "UNASSIGNED"
+            : trip.status,
+    },
+  });
+  revalidatePath("/dispatch");
+  if (trip.bookingId) revalidatePath(`/bookings/${trip.bookingId}`);
+  redirect(dispatchUrl(boardDate));
+}
+
+// Free a resource when its trip ends, unless it is still out on another trip.
+// Only flips ON_TRIP back to AVAILABLE — never touches MAINTENANCE / OFF_DUTY.
+async function releaseTripResources(trip: { id: number; vehicleId: number | null; driverId: number | null }) {
+  const onRoad = { status: { in: ["DISPATCHED", "EN_ROUTE"] }, id: { not: trip.id } };
+  if (trip.vehicleId) {
+    const busy = await prisma.trip.count({ where: { ...onRoad, vehicleId: trip.vehicleId } });
+    if (busy === 0) {
+      await prisma.vehicle.updateMany({
+        where: { id: trip.vehicleId, status: "ON_TRIP" },
+        data: { status: "AVAILABLE" },
+      });
+    }
+  }
+  if (trip.driverId) {
+    const busy = await prisma.trip.count({ where: { ...onRoad, driverId: trip.driverId } });
+    if (busy === 0) {
+      await prisma.driver.updateMany({
+        where: { id: trip.driverId, status: "ON_TRIP" },
+        data: { status: "AVAILABLE" },
+      });
+    }
+  }
+}
+
+export async function updateTripStatus(formData: FormData) {
+  const id = num(formData, "id");
+  const status = str(formData, "status");
+  const boardDate = str(formData, "date");
+
+  const trip = await prisma.trip.findUniqueOrThrow({ where: { id } });
+
+  if ((status === "DISPATCHED" || status === "EN_ROUTE") && !trip.vehicleId && !trip.driverId) {
+    redirect(dispatchUrl(boardDate, `Assign a vehicle or driver to ${trip.ref} before dispatching it.`));
+  }
+
+  await prisma.trip.update({
+    where: { id },
+    data: {
+      status,
+      dispatchedAt:
+        (status === "DISPATCHED" || status === "EN_ROUTE") && !trip.dispatchedAt
+          ? new Date()
+          : trip.dispatchedAt,
+      completedAt: status === "COMPLETED" ? new Date() : trip.completedAt,
+    },
+  });
+
+  if (status === "DISPATCHED" || status === "EN_ROUTE") {
+    if (trip.vehicleId) {
+      await prisma.vehicle.update({ where: { id: trip.vehicleId }, data: { status: "ON_TRIP" } });
+    }
+    if (trip.driverId) {
+      await prisma.driver.update({ where: { id: trip.driverId }, data: { status: "ON_TRIP" } });
+    }
+  } else if (status === "COMPLETED" || status === "CANCELLED") {
+    await releaseTripResources(trip);
+  }
+
+  revalidatePath("/dispatch");
+  revalidatePath("/fleet");
+  if (trip.bookingId) revalidatePath(`/bookings/${trip.bookingId}`);
+  redirect(dispatchUrl(boardDate));
 }
 
 // ---------- Catalog & fleet ----------

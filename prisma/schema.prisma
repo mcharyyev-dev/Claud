@@ -44,6 +44,7 @@ model Vehicle {
   // AVAILABLE | ON_TRIP | MAINTENANCE
   status      String    @default("AVAILABLE")
   bookings    Booking[]
+  trips       Trip[]
 }
 
 model Driver {
@@ -54,6 +55,7 @@ model Driver {
   // AVAILABLE | ON_TRIP | OFF_DUTY
   status    String    @default("AVAILABLE")
   bookings  Booking[]
+  trips     Trip[]
 }
 
 model Booking {
@@ -78,6 +80,32 @@ model Booking {
   createdAt      DateTime        @default(now())
   payments       Payment[]
   communications Communication[]
+  trips          Trip[]
+}
+
+// A dispatch job: one vehicle+driver movement on a specific date/time.
+// A booking can have several trips (pickup transfer, tour day, return leg).
+model Trip {
+  id           Int       @id @default(autoincrement())
+  ref          String    @unique
+  booking      Booking?  @relation(fields: [bookingId], references: [id])
+  bookingId    Int?
+  title        String
+  pickup       String
+  dropoff      String?
+  scheduledAt  DateTime
+  endAt        DateTime?
+  pax          Int       @default(1)
+  vehicle      Vehicle?  @relation(fields: [vehicleId], references: [id])
+  vehicleId    Int?
+  driver       Driver?   @relation(fields: [driverId], references: [id])
+  driverId     Int?
+  // UNASSIGNED | ASSIGNED | DISPATCHED | EN_ROUTE | COMPLETED | CANCELLED
+  status       String    @default("UNASSIGNED")
+  notes        String?
+  dispatchedAt DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime  @default(now())
 }
 
 model Payment {

@@ -7,6 +7,18 @@ export const BOOKING_STATUSES = [
   "CANCELLED",
 ] as const;
 
+export const TRIP_STATUSES = [
+  "UNASSIGNED",
+  "ASSIGNED",
+  "DISPATCHED",
+  "EN_ROUTE",
+  "COMPLETED",
+  "CANCELLED",
+] as const;
+
+// Trips in these statuses occupy their vehicle/driver for the time window.
+export const ACTIVE_TRIP_STATUSES = ["ASSIGNED", "DISPATCHED", "EN_ROUTE"] as const;
+
 export const CUSTOMER_TYPES = ["INDIVIDUAL", "CORPORATE", "AGENCY"] as const;
 
 export const TOUR_TYPES = ["TOUR", "TRANSFER", "CHARTER", "ROUTE"] as const;
