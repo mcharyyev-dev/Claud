@@ -1,0 +1,106 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Customer {
+  id             Int             @id @default(autoincrement())
+  name           String
+  // INDIVIDUAL | CORPORATE | AGENCY
+  type           String          @default("INDIVIDUAL")
+  email          String?
+  phone          String?
+  country        String?
+  notes          String?
+  createdAt      DateTime        @default(now())
+  bookings       Booking[]
+  communications Communication[]
+}
+
+model Tour {
+  id           Int       @id @default(autoincrement())
+  name         String
+  // TOUR | TRANSFER | CHARTER | ROUTE
+  type         String    @default("TOUR")
+  description  String?
+  durationDays Int       @default(1)
+  basePrice    Float     @default(0)
+  capacity     Int       @default(0)
+  active       Boolean   @default(true)
+  bookings     Booking[]
+}
+
+model Vehicle {
+  id          Int       @id @default(autoincrement())
+  name        String
+  plateNumber String?
+  // BUS | MINIBUS | VAN | CAR | BOAT
+  type        String    @default("BUS")
+  seats       Int       @default(0)
+  // AVAILABLE | ON_TRIP | MAINTENANCE
+  status      String    @default("AVAILABLE")
+  bookings    Booking[]
+}
+
+model Driver {
+  id        Int       @id @default(autoincrement())
+  name      String
+  phone     String?
+  licenseNo String?
+  // AVAILABLE | ON_TRIP | OFF_DUTY
+  status    String    @default("AVAILABLE")
+  bookings  Booking[]
+}
+
+model Booking {
+  id             Int             @id @default(autoincrement())
+  ref            String          @unique
+  customer       Customer        @relation(fields: [customerId], references: [id])
+  customerId     Int
+  tour           Tour            @relation(fields: [tourId], references: [id])
+  tourId         Int
+  vehicle        Vehicle?        @relation(fields: [vehicleId], references: [id])
+  vehicleId      Int?
+  driver         Driver?         @relation(fields: [driverId], references: [id])
+  driverId       Int?
+  startDate      DateTime
+  endDate        DateTime?
+  pax            Int             @default(1)
+  totalPrice     Float           @default(0)
+  currency       String          @default("USD")
+  // INQUIRY | QUOTED | CONFIRMED | PAID | COMPLETED | CANCELLED
+  status         String          @default("INQUIRY")
+  notes          String?
+  createdAt      DateTime        @default(now())
+  payments       Payment[]
+  communications Communication[]
+}
+
+model Payment {
+  id        Int      @id @default(autoincrement())
+  booking   Booking  @relation(fields: [bookingId], references: [id])
+  bookingId Int
+  amount    Float
+  // CASH | CARD | BANK_TRANSFER | ONLINE
+  method    String   @default("CASH")
+  paidAt    DateTime @default(now())
+  note      String?
+}
+
+model Communication {
+  id         Int      @id @default(autoincrement())
+  customer   Customer @relation(fields: [customerId], references: [id])
+  customerId Int
+  booking    Booking? @relation(fields: [bookingId], references: [id])
+  bookingId  Int?
+  // PHONE | EMAIL | WHATSAPP | IN_PERSON
+  channel    String   @default("PHONE")
+  // INBOUND | OUTBOUND
+  direction  String   @default("OUTBOUND")
+  summary    String
+  at         DateTime @default(now())
+}
