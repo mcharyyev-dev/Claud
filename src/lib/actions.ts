@@ -78,7 +78,7 @@ export async function createBooking(formData: FormData) {
     },
   });
   revalidatePath("/bookings");
-  revalidatePath("/");
+  revalidatePath("/dashboard");
   redirect(`/bookings/${booking.id}`);
 }
 
@@ -90,7 +90,7 @@ export async function updateBookingStatus(formData: FormData) {
   });
   revalidatePath(`/bookings/${id}`);
   revalidatePath("/bookings");
-  revalidatePath("/");
+  revalidatePath("/dashboard");
 }
 
 export async function assignBookingResources(formData: FormData) {
@@ -118,7 +118,64 @@ export async function addPayment(formData: FormData) {
     },
   });
   revalidatePath(`/bookings/${bookingId}`);
-  revalidatePath("/");
+  revalidatePath("/dashboard");
+}
+
+// ---------- Public website ----------
+
+// Booking requests from the public site land in the CRM as INQUIRY bookings.
+export async function submitBookingRequest(formData: FormData) {
+  const name = str(formData, "name");
+  const email = optional(formData, "email");
+  const phone = optional(formData, "phone");
+  const tourId = num(formData, "tourId");
+  const dateRaw = str(formData, "date");
+  const pax = num(formData, "pax", 1);
+  const message = optional(formData, "message");
+
+  let customer = email
+    ? await prisma.customer.findFirst({ where: { email } })
+    : null;
+  if (!customer) {
+    customer = await prisma.customer.create({
+      data: {
+        name,
+        email,
+        phone,
+        notes: "Created from a website booking request.",
+      },
+    });
+  }
+
+  const tour = await prisma.tour.findUnique({ where: { id: tourId } });
+  const booking = await prisma.booking.create({
+    data: {
+      ref: await nextBookingRef(),
+      customerId: customer.id,
+      tourId,
+      startDate: dateRaw ? new Date(dateRaw) : new Date(),
+      pax,
+      totalPrice: (tour?.basePrice ?? 0) * pax,
+      status: "INQUIRY",
+      notes: message,
+    },
+  });
+  await prisma.communication.create({
+    data: {
+      customerId: customer.id,
+      bookingId: booking.id,
+      channel: "EMAIL",
+      direction: "INBOUND",
+      summary: `Website booking request for ${tour?.name ?? "a tour"} (${pax} pax)${
+        message ? ` — "${message}"` : ""
+      }`,
+    },
+  });
+
+  revalidatePath("/bookings");
+  revalidatePath("/customers");
+  revalidatePath("/dashboard");
+  redirect("/?sent=1#book");
 }
 
 // ---------- Dispatch ----------

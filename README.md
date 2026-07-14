@@ -4,6 +4,7 @@ A CRM and **dispatch** system for the **transport and tourism sector** — manag
 
 ## Features
 
+- **Public website** — customer-facing homepage at `/` with the live tour/transfer catalog and a booking request form; requests land in the CRM as inquiries with the customer and communication log created automatically (staff area lives at `/dashboard`)
 - **Dispatch board** — the daily operations hub: schedule trips (pickups, transfers, tour departures), assign vehicles & drivers with automatic double-booking conflict detection, and advance each trip through unassigned → assigned → dispatched → en route → completed, with live vehicle/driver availability
 - **Customers** — individuals, corporate clients, and travel agencies, with full contact history
 - **Bookings** — the heart of the system: inquiry → quoted → confirmed → paid → completed pipeline, tied to tours/transfers, dates, and passenger counts, with dispatch trips scheduled per booking
@@ -31,6 +32,7 @@ npm run dev     # http://localhost:3000
 ```
 prisma/schema.prisma   # data model (Customer, Booking, Trip, Tour, Vehicle, Driver, Payment, Communication)
 prisma/seed.mjs        # demo data
-src/app/               # pages: dashboard, dispatch board, customers, bookings, tours, fleet
+src/app/(public)/      # public website: homepage + booking request form
+src/app/(crm)/         # staff area: dashboard, dispatch board, customers, bookings, tours, fleet
 src/lib/               # Prisma client, server actions, helpers
 ```
