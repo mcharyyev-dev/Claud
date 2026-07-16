@@ -11,6 +11,15 @@ A CRM (Customer Relationship Management) system for the **transport and tourism 
 - **Payments** — deposits and balances tracked per booking
 - **Dashboard** — upcoming departures, revenue, and pipeline at a glance
 
+## Multi-tenant architecture (UAE market)
+
+The multi-tenant Transport & Tourism CRM / Dispatch design lives alongside the demo app:
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — roles, tenancy model, module map
+- [`db/schema.sql`](db/schema.sql) — PostgreSQL schema with Row-Level Security tenant isolation
+- [`src/core/tenant-middleware.ts`](src/core/tenant-middleware.ts) — multi-tenant restriction middleware
+- [`src/core/smart-dispatch.ts`](src/core/smart-dispatch.ts) — smart automated dispatch algorithm
+
 ## Tech stack
 
 - [Next.js](https://nextjs.org/) (App Router, React Server Components, Server Actions)
