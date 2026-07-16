@@ -11,3 +11,6 @@ prisma/dev.db-journal
 # misc
 .DS_Store
 .env*.local
+
+# e2e artifacts
+.e2e-shots/

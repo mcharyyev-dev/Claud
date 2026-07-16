@@ -1,3 +1,8 @@
+// Multi-tenant Transport & Tourism CRM — application data model.
+// SQLite for local development; the production-grade PostgreSQL schema with
+// Row-Level Security lives in db/schema.sql. SQLite has no enums or arrays,
+// so statuses are strings and language lists are comma-separated values.
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -7,100 +12,323 @@ datasource db {
   url      = "file:./dev.db"
 }
 
-model Customer {
-  id             Int             @id @default(autoincrement())
+model Company {
+  id             String    @id @default(cuid())
   name           String
-  // INDIVIDUAL | CORPORATE | AGENCY
-  type           String          @default("INDIVIDUAL")
-  email          String?
-  phone          String?
-  country        String?
-  notes          String?
-  createdAt      DateTime        @default(now())
+  trn            String? // UAE Tax Registration Number
+  tradeLicenseNo String?
+  defaultVatRate Float     @default(5)
+  currency       String    @default("AED")
+  timezone       String    @default("Asia/Dubai")
+  // PENDING_APPROVAL | ACTIVE | SUSPENDED
+  status         String    @default("ACTIVE")
+  createdAt      DateTime  @default(now())
+  users          User[]
+  vehicles       Vehicle[]
+  vehicleTypes   VehicleType[]
+  districts      District[]
+  programs       Program[]
+  contracts      Contract[]
   bookings       Booking[]
-  communications Communication[]
+  trips          Trip[]
+  invoices       Invoice[]
 }
 
-model Tour {
-  id           Int       @id @default(autoincrement())
+model User {
+  id            String   @id @default(cuid())
+  // null only for SUPER_ADMIN (Umumy Admin) — global platform owner
+  company       Company? @relation(fields: [companyId], references: [id])
+  companyId     String?
+  // SUPER_ADMIN | ADMIN | OPERATION | ACCOUNTANT | DRIVER | GUIDE
+  role          String
+  email         String   @unique
+  passwordHash  String
+  fullName      String
+  phone         String?
+  // comma-separated ISO codes, e.g. "en,ar,ru"
+  languages     String   @default("en")
+  // ACTIVE | ON_LEAVE | INACTIVE
+  status        String   @default("ACTIVE")
+  createdAt     DateTime @default(now())
+  sessions      Session[]
+  driverProfile DriverProfile?
+  guideProfile  GuideProfile?
+  shifts        StaffShift[]
+  timeOff       StaffTimeOff[]
+  driverTrips   Trip[]   @relation("TripDriver")
+  guideTrips    Trip[]   @relation("TripGuide")
+  notifications Notification[]
+}
+
+model Session {
+  token     String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model DriverProfile {
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId         String  @id
+  licenseNo      String
+  // comma-separated: "LIGHT" and/or "HEAVY_BUS"
+  licenseClasses String  @default("LIGHT")
+  rating         Float   @default(5)
+}
+
+model GuideProfile {
+  user            User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId          String @id
+  guideLicenseNo  String?
+  // comma-separated: "city_tour,desert_safari"
+  specialisations String @default("")
+  rating          Float  @default(5)
+}
+
+// Weekly recurring availability (weekday 0=Sunday, local wall-clock "HH:MM")
+model StaffShift {
+  id       String @id @default(cuid())
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  weekday  Int
+  startsAt String
+  endsAt   String
+}
+
+model StaffTimeOff {
+  id       String   @id @default(cuid())
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  startsAt DateTime
+  endsAt   DateTime
+  reason   String?
+}
+
+model City {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  districts District[]
+}
+
+model District {
+  id        String    @id @default(cuid())
+  city      City      @relation(fields: [cityId], references: [id])
+  cityId    String
+  // null = shared UAE reference data; set = tenant-specific custom district
+  company   Company?  @relation(fields: [companyId], references: [id])
+  companyId String?
+  name      String
+  lat       Float?
+  lng       Float?
+  pickups   Booking[]
+}
+
+model VehicleType {
+  id           String    @id @default(cuid())
+  // null = shared platform type (Sedan, SUV, Van, Coaster, Luxury Bus)
+  company      Company?  @relation(fields: [companyId], references: [id])
+  companyId    String?
   name         String
-  // TOUR | TRANSFER | CHARTER | ROUTE
-  type         String    @default("TOUR")
-  description  String?
-  durationDays Int       @default(1)
-  basePrice    Float     @default(0)
-  capacity     Int       @default(0)
-  active       Boolean   @default(true)
+  paxCapacity  Int
+  // LIGHT | HEAVY_BUS — driver license class required
+  licenseClass String    @default("LIGHT")
+  vehicles     Vehicle[]
+  programs     Program[]
   bookings     Booking[]
+  rates        ContractRate[]
 }
 
 model Vehicle {
-  id          Int       @id @default(autoincrement())
-  name        String
-  plateNumber String?
-  // BUS | MINIBUS | VAN | CAR | BOAT
-  type        String    @default("BUS")
-  seats       Int       @default(0)
-  // AVAILABLE | ON_TRIP | MAINTENANCE
-  status      String    @default("AVAILABLE")
-  bookings    Booking[]
+  id            String      @id @default(cuid())
+  company       Company     @relation(fields: [companyId], references: [id])
+  companyId     String
+  type          VehicleType @relation(fields: [vehicleTypeId], references: [id])
+  vehicleTypeId String
+  name          String
+  plateNumber   String
+  paxCapacity   Int?
+  // ACTIVE | MAINTENANCE | RETIRED
+  status        String      @default("ACTIVE")
+  trips         Trip[]
 }
 
-model Driver {
-  id        Int       @id @default(autoincrement())
-  name      String
-  phone     String?
-  licenseNo String?
-  // AVAILABLE | ON_TRIP | OFF_DUTY
-  status    String    @default("AVAILABLE")
-  bookings  Booking[]
+model Program {
+  id                   String       @id @default(cuid())
+  company              Company      @relation(fields: [companyId], references: [id])
+  companyId            String
+  name                 String
+  // TOUR | TRANSFER | CHARTER | SCHEDULED_ROUTE
+  type                 String       @default("TOUR")
+  description          String?
+  durationMinutes      Int          @default(240)
+  basePrice            Float        @default(0)
+  requiresGuide        Boolean      @default(false)
+  defaultVehicleType   VehicleType? @relation(fields: [defaultVehicleTypeId], references: [id])
+  defaultVehicleTypeId String?
+  active               Boolean      @default(true)
+  stops                ProgramStop[]
+  bookings             Booking[]
+  rates                ContractRate[]
+}
+
+model ProgramStop {
+  id            String  @id @default(cuid())
+  program       Program @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId     String
+  seq           Int
+  title         String
+  offsetMinutes Int     @default(0)
+}
+
+model Contract {
+  id           String   @id @default(cuid())
+  company      Company  @relation(fields: [companyId], references: [id])
+  companyId    String
+  // SUPPLIER | CUSTOMER
+  partyType    String
+  partyName    String
+  partyTrn     String?
+  contactEmail String?
+  contactPhone String?
+  startsOn     DateTime
+  endsOn       DateTime
+  vatRate      Float    @default(5)
+  currency     String   @default("AED")
+  // DRAFT | ACTIVE | EXPIRED | TERMINATED
+  status       String   @default("ACTIVE")
+  rates        ContractRate[]
+  bookings     Booking[]
+  invoices     Invoice[]
+}
+
+model ContractRate {
+  id            String      @id @default(cuid())
+  contract      Contract    @relation(fields: [contractId], references: [id], onDelete: Cascade)
+  contractId    String
+  program       Program     @relation(fields: [programId], references: [id])
+  programId     String
+  vehicleType   VehicleType @relation(fields: [vehicleTypeId], references: [id])
+  vehicleTypeId String
+  rate          Float
+  // PER_VEHICLE | PER_PAX | PER_HOUR
+  rateBasis     String      @default("PER_VEHICLE")
+
+  @@unique([contractId, programId, vehicleTypeId])
 }
 
 model Booking {
-  id             Int             @id @default(autoincrement())
-  ref            String          @unique
-  customer       Customer        @relation(fields: [customerId], references: [id])
-  customerId     Int
-  tour           Tour            @relation(fields: [tourId], references: [id])
-  tourId         Int
-  vehicle        Vehicle?        @relation(fields: [vehicleId], references: [id])
-  vehicleId      Int?
-  driver         Driver?         @relation(fields: [driverId], references: [id])
-  driverId       Int?
-  startDate      DateTime
-  endDate        DateTime?
-  pax            Int             @default(1)
-  totalPrice     Float           @default(0)
-  currency       String          @default("USD")
-  // INQUIRY | QUOTED | CONFIRMED | PAID | COMPLETED | CANCELLED
-  status         String          @default("INQUIRY")
-  notes          String?
-  createdAt      DateTime        @default(now())
-  payments       Payment[]
-  communications Communication[]
+  id                 String      @id @default(cuid())
+  company            Company     @relation(fields: [companyId], references: [id])
+  companyId          String
+  ref                String
+  contract           Contract?   @relation(fields: [contractId], references: [id])
+  contractId         String?
+  program            Program     @relation(fields: [programId], references: [id])
+  programId          String
+  vehicleType        VehicleType @relation(fields: [vehicleTypeId], references: [id])
+  vehicleTypeId      String
+  startsAt           DateTime
+  endsAt             DateTime
+  pax                Int         @default(1)
+  pickupDistrict     District?   @relation(fields: [pickupDistrictId], references: [id])
+  pickupDistrictId   String?
+  pickupDetails      String?
+  guestName          String?
+  guestPhone         String?
+  // comma-separated hard language requirement, e.g. "en" or "ru,en"
+  requiredLanguages  String      @default("")
+  preferredLanguages String      @default("")
+  priceNet           Float       @default(0)
+  vatRate            Float       @default(5)
+  // INQUIRY | CONFIRMED | DISPATCHED | IN_PROGRESS | COMPLETED | CANCELLED
+  status             String      @default("CONFIRMED")
+  notes              String?
+  createdAt          DateTime    @default(now())
+  trips              Trip[]
+  invoiceLines       InvoiceLine[]
+
+  @@unique([companyId, ref])
+}
+
+model Trip {
+  id            String   @id @default(cuid())
+  company       Company  @relation(fields: [companyId], references: [id])
+  companyId     String
+  booking       Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  bookingId     String
+  vehicle       Vehicle? @relation(fields: [vehicleId], references: [id])
+  vehicleId     String?
+  driver        User?    @relation("TripDriver", fields: [driverId], references: [id])
+  driverId      String?
+  guide         User?    @relation("TripGuide", fields: [guideId], references: [id])
+  guideId       String?
+  plannedStart  DateTime
+  plannedEnd    DateTime
+  actualStart   DateTime?
+  actualEnd     DateTime?
+  // ASSIGNED | ACCEPTED | STARTED | COMPLETED | CANCELLED
+  status        String   @default("ASSIGNED")
+  dispatchScore Float?
+  // AUTO | MANUAL
+  dispatchMode  String   @default("AUTO")
+  createdAt     DateTime @default(now())
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  tripId    String?
+  title     String
+  // JSON trip sheet built by the dispatch engine
+  payload   String
+  // QUEUED | SENT | READ
+  status    String   @default("QUEUED")
+  createdAt DateTime @default(now())
+}
+
+model Invoice {
+  id          String   @id @default(cuid())
+  company     Company  @relation(fields: [companyId], references: [id])
+  companyId   String
+  number      String
+  // RECEIVABLE (customer owes us) | PAYABLE (we owe supplier)
+  direction   String
+  contract    Contract? @relation(fields: [contractId], references: [id])
+  contractId  String?
+  issuedOn    DateTime @default(now())
+  dueOn       DateTime
+  subtotalNet Float    @default(0)
+  vatAmount   Float    @default(0)
+  totalGross  Float    @default(0)
+  // DRAFT | ISSUED | PARTIALLY_PAID | PAID | VOID
+  status      String   @default("ISSUED")
+  lines       InvoiceLine[]
+  payments    Payment[]
+
+  @@unique([companyId, number])
+}
+
+model InvoiceLine {
+  id          String   @id @default(cuid())
+  invoice     Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  invoiceId   String
+  booking     Booking? @relation(fields: [bookingId], references: [id])
+  bookingId   String?
+  description String
+  qty         Float    @default(1)
+  unitNet     Float
+  vatRate     Float    @default(5)
 }
 
 model Payment {
-  id        Int      @id @default(autoincrement())
-  booking   Booking  @relation(fields: [bookingId], references: [id])
-  bookingId Int
+  id        String   @id @default(cuid())
+  invoice   Invoice  @relation(fields: [invoiceId], references: [id])
+  invoiceId String
   amount    Float
-  // CASH | CARD | BANK_TRANSFER | ONLINE
-  method    String   @default("CASH")
+  // CASH | CARD | BANK_TRANSFER | CHEQUE | ONLINE
+  method    String   @default("BANK_TRANSFER")
+  reference String?
   paidAt    DateTime @default(now())
-  note      String?
-}
-
-model Communication {
-  id         Int      @id @default(autoincrement())
-  customer   Customer @relation(fields: [customerId], references: [id])
-  customerId Int
-  booking    Booking? @relation(fields: [bookingId], references: [id])
-  bookingId  Int?
-  // PHONE | EMAIL | WHATSAPP | IN_PERSON
-  channel    String   @default("PHONE")
-  // INBOUND | OUTBOUND
-  direction  String   @default("OUTBOUND")
-  summary    String
-  at         DateTime @default(now())
 }

@@ -1,160 +1,126 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { formatDate, formatMoney } from "@/lib/format";
-import { BOOKING_STATUSES, labelize } from "@/lib/constants";
+import { requireUser } from "@/lib/auth";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const now = new Date();
-  const in7days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  const user = await requireUser();
+  if (user.role === "SUPER_ADMIN") redirect("/admin");
+  if (user.role === "DRIVER") redirect("/my-trips");
+  if (user.role === "GUIDE") redirect("/my-tours");
+  const companyId = user.companyId!;
 
-  const [customerCount, upcoming, statusCounts, monthPayments, recentBookings] =
+  const startOfDay = new Date();
+  startOfDay.setHours(0, 0, 0, 0);
+  const endOfDay = new Date(startOfDay.getTime() + 86_400_000);
+  const monthStart = new Date();
+  monthStart.setDate(1);
+  monthStart.setHours(0, 0, 0, 0);
+
+  const [todayTrips, unassigned, vehicles, monthRevenue, vatCollected, upcoming, openInvoices] =
     await Promise.all([
-      prisma.customer.count(),
-      prisma.booking.findMany({
-        where: {
-          startDate: { gte: now, lte: in7days },
-          status: { in: ["CONFIRMED", "PAID"] },
-        },
-        include: { customer: true, tour: true },
-        orderBy: { startDate: "asc" },
+      prisma.trip.count({
+        where: { companyId, plannedStart: { gte: startOfDay, lt: endOfDay }, status: { not: "CANCELLED" } },
       }),
-      prisma.booking.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.payment.aggregate({
-        where: { paidAt: { gte: monthStart } },
-        _sum: { amount: true },
+      prisma.booking.count({ where: { companyId, status: "CONFIRMED" } }),
+      prisma.vehicle.count({ where: { companyId, status: "ACTIVE" } }),
+      prisma.booking.aggregate({
+        where: { companyId, status: { in: ["DISPATCHED", "IN_PROGRESS", "COMPLETED"] }, startsAt: { gte: monthStart } },
+        _sum: { priceNet: true },
+      }),
+      prisma.invoice.aggregate({
+        where: { companyId, direction: "RECEIVABLE", status: { in: ["ISSUED", "PARTIALLY_PAID", "PAID"] }, issuedOn: { gte: monthStart } },
+        _sum: { vatAmount: true },
       }),
       prisma.booking.findMany({
-        include: { customer: true, tour: true },
-        orderBy: { createdAt: "desc" },
+        where: { companyId, startsAt: { gte: startOfDay }, status: { in: ["CONFIRMED", "DISPATCHED"] } },
+        include: { program: true, vehicleType: true, trips: { include: { driver: true, guide: true, vehicle: true } } },
+        orderBy: { startsAt: "asc" },
         take: 8,
       }),
+      prisma.invoice.count({ where: { companyId, status: { in: ["ISSUED", "PARTIALLY_PAID"] } } }),
     ]);
-
-  const countByStatus = Object.fromEntries(
-    statusCounts.map((s) => [s.status, s._count._all])
-  );
-  const activeBookings =
-    (countByStatus.CONFIRMED ?? 0) + (countByStatus.PAID ?? 0);
 
   return (
     <>
       <div className="page-header">
         <div>
-          <h1>Dashboard</h1>
-          <p className="subtitle">Your operation at a glance</p>
+          <h1>{user.companyName}</h1>
+          <p className="subtitle">Business health at a glance</p>
         </div>
-        <Link href="/bookings">
-          <button>+ New booking</button>
-        </Link>
       </div>
 
       <div className="stat-grid">
         <div className="stat">
-          <div className="stat-label">Departures next 7 days</div>
-          <div className="stat-value">{upcoming.length}</div>
+          <div className="stat-label">Trips today</div>
+          <div className="stat-value">{todayTrips}</div>
         </div>
         <div className="stat">
-          <div className="stat-label">Active bookings</div>
-          <div className="stat-value">{activeBookings}</div>
-        </div>
-        <div className="stat">
-          <div className="stat-label">Revenue this month</div>
-          <div className="stat-value">
-            {formatMoney(monthPayments._sum.amount ?? 0)}
+          <div className="stat-label">Awaiting dispatch</div>
+          <div className="stat-value" style={unassigned > 0 ? { color: "var(--amber)" } : {}}>
+            {unassigned}
           </div>
         </div>
         <div className="stat">
-          <div className="stat-label">Customers</div>
-          <div className="stat-value">{customerCount}</div>
+          <div className="stat-label">Active vehicles</div>
+          <div className="stat-value">{vehicles}</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">Revenue this month (net)</div>
+          <div className="stat-value">{formatMoney(monthRevenue._sum.priceNet ?? 0)}</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">VAT collected this month</div>
+          <div className="stat-value">{formatMoney(vatCollected._sum.vatAmount ?? 0)}</div>
+        </div>
+        <div className="stat">
+          <div className="stat-label">Open invoices</div>
+          <div className="stat-value">{openInvoices}</div>
         </div>
       </div>
 
       <div className="card">
-        <h2>Pipeline</h2>
-        <div className="filters" style={{ marginBottom: 0 }}>
-          {BOOKING_STATUSES.map((status) => (
-            <Link
-              key={status}
-              href={`/bookings?status=${status}`}
-              className="chip"
-            >
-              {labelize(status)}: <strong>{countByStatus[status] ?? 0}</strong>
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      <div className="card">
-        <h2>Upcoming departures (7 days)</h2>
+        <h2>Upcoming departures</h2>
         {upcoming.length === 0 ? (
-          <p className="empty">No confirmed departures in the next 7 days.</p>
+          <p className="empty">Nothing scheduled.</p>
         ) : (
           <table>
             <thead>
               <tr>
                 <th>Ref</th>
-                <th>Date</th>
-                <th>Customer</th>
-                <th>Tour / Transfer</th>
-                <th>Pax</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {upcoming.map((b) => (
-                <tr key={b.id}>
-                  <td>
-                    <Link href={`/bookings/${b.id}`}>{b.ref}</Link>
-                  </td>
-                  <td>{formatDate(b.startDate)}</td>
-                  <td>{b.customer.name}</td>
-                  <td>{b.tour.name}</td>
-                  <td>{b.pax}</td>
-                  <td>
-                    <StatusBadge value={b.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      <div className="card">
-        <h2>Recent bookings</h2>
-        {recentBookings.length === 0 ? (
-          <p className="empty">No bookings yet — create your first one.</p>
-        ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Ref</th>
-                <th>Customer</th>
-                <th>Tour / Transfer</th>
+                <th>Program</th>
                 <th>Start</th>
-                <th>Total</th>
+                <th>Pax</th>
+                <th>Vehicle / Driver</th>
                 <th>Status</th>
               </tr>
             </thead>
             <tbody>
-              {recentBookings.map((b) => (
-                <tr key={b.id}>
-                  <td>
-                    <Link href={`/bookings/${b.id}`}>{b.ref}</Link>
-                  </td>
-                  <td>{b.customer.name}</td>
-                  <td>{b.tour.name}</td>
-                  <td>{formatDate(b.startDate)}</td>
-                  <td>{formatMoney(b.totalPrice, b.currency)}</td>
-                  <td>
-                    <StatusBadge value={b.status} />
-                  </td>
-                </tr>
-              ))}
+              {upcoming.map((b) => {
+                const trip = b.trips.find((t) => t.status !== "CANCELLED");
+                return (
+                  <tr key={b.id}>
+                    <td>
+                      <Link href={`/bookings/${b.id}`}>{b.ref}</Link>
+                    </td>
+                    <td>{b.program.name}</td>
+                    <td>{formatDateTime(b.startsAt)}</td>
+                    <td>{b.pax}</td>
+                    <td>
+                      {trip?.vehicle
+                        ? `${trip.vehicle.name} · ${trip.driver?.fullName ?? "—"}`
+                        : "Not assigned"}
+                    </td>
+                    <td>
+                      <StatusBadge value={b.status} />
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}

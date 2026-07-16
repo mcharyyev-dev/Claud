@@ -1,144 +1,138 @@
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { createDriver, createVehicle } from "@/lib/actions";
-import { VEHICLE_TYPES, labelize } from "@/lib/constants";
+import { requireUser, tenantWhere } from "@/lib/auth";
+import { createVehicle, setVehicleStatus } from "@/lib/actions";
+import { formatDateTime } from "@/lib/format";
 import { StatusBadge } from "@/components/StatusBadge";
 
 export const dynamic = "force-dynamic";
 
 export default async function FleetPage() {
-  const [vehicles, drivers] = await Promise.all([
-    prisma.vehicle.findMany({ orderBy: { name: "asc" } }),
-    prisma.driver.findMany({ orderBy: { name: "asc" } }),
+  const user = await requireUser();
+  if (!["ADMIN", "OPERATION", "SUPER_ADMIN"].includes(user.role)) redirect("/");
+
+  const now = new Date();
+  const [vehicles, types] = await Promise.all([
+    prisma.vehicle.findMany({
+      where: tenantWhere(user),
+      include: {
+        type: true,
+        company: true,
+        trips: {
+          where: { status: { in: ["ASSIGNED", "ACCEPTED", "STARTED"] }, plannedEnd: { gte: now } },
+          include: { booking: { include: { program: true, pickupDistrict: true } }, driver: true },
+          orderBy: { plannedStart: "asc" },
+          take: 1,
+        },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.vehicleType.findMany({ orderBy: { paxCapacity: "asc" } }),
   ]);
+
+  const canManage = ["ADMIN", "OPERATION"].includes(user.role);
 
   return (
     <>
       <div className="page-header">
         <div>
-          <h1>Fleet &amp; Drivers</h1>
-          <p className="subtitle">Vehicles and drivers available for assignment</p>
+          <h1>Fleet</h1>
+          <p className="subtitle">Vehicle inventory, real-time schedule and destinations</p>
         </div>
       </div>
 
-      <div className="two-col">
-        <div>
-          <div className="card">
-            <h2>New vehicle</h2>
-            <form action={createVehicle} className="grid">
-              <label className="field">
-                Name
-                <input type="text" name="name" required placeholder="Mercedes Sprinter #2" />
-              </label>
-              <label className="field">
-                Plate number
-                <input type="text" name="plateNumber" placeholder="AB 1234" />
-              </label>
-              <label className="field">
-                Type
-                <select name="type">
-                  {VEHICLE_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {labelize(t)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                Seats
-                <input type="number" name="seats" min={0} defaultValue={0} />
-              </label>
-              <div>
-                <button type="submit">Add vehicle</button>
-              </div>
-            </form>
-          </div>
-
-          <div className="card">
-            <h2>Vehicles</h2>
-            {vehicles.length === 0 ? (
-              <p className="empty">No vehicles yet.</p>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Plate</th>
-                    <th>Type</th>
-                    <th>Seats</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {vehicles.map((v) => (
-                    <tr key={v.id}>
-                      <td>{v.name}</td>
-                      <td>{v.plateNumber ?? "—"}</td>
-                      <td>{labelize(v.type)}</td>
-                      <td>{v.seats}</td>
-                      <td>
-                        <StatusBadge value={v.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <div className="card">
-            <h2>New driver</h2>
-            <form action={createDriver} className="grid">
-              <label className="field">
-                Name
-                <input type="text" name="name" required placeholder="Ali Rahman" />
-              </label>
-              <label className="field">
-                Phone
-                <input type="text" name="phone" placeholder="+1 555 0101" />
-              </label>
-              <label className="field">
-                License no.
-                <input type="text" name="licenseNo" placeholder="D-458812" />
-              </label>
-              <div>
-                <button type="submit">Add driver</button>
-              </div>
-            </form>
-          </div>
-
-          <div className="card">
-            <h2>Drivers</h2>
-            {drivers.length === 0 ? (
-              <p className="empty">No drivers yet.</p>
-            ) : (
-              <table>
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Phone</th>
-                    <th>License</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {drivers.map((d) => (
-                    <tr key={d.id}>
-                      <td>{d.name}</td>
-                      <td>{d.phone ?? "—"}</td>
-                      <td>{d.licenseNo ?? "—"}</td>
-                      <td>
-                        <StatusBadge value={d.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </div>
+      <div className="card">
+        <table>
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              {user.role === "SUPER_ADMIN" && <th>Company</th>}
+              <th>Plate</th>
+              <th>Type</th>
+              <th>Capacity</th>
+              <th>Status</th>
+              <th>Next assignment (nirä gitmeli)</th>
+              {canManage && <th></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {vehicles.map((v) => {
+              const next = v.trips[0];
+              return (
+                <tr key={v.id}>
+                  <td>{v.name}</td>
+                  {user.role === "SUPER_ADMIN" && <td>{v.company.name}</td>}
+                  <td>{v.plateNumber}</td>
+                  <td>{v.type.name}</td>
+                  <td>{v.paxCapacity ?? v.type.paxCapacity} pax</td>
+                  <td>
+                    <StatusBadge value={v.status} />
+                  </td>
+                  <td>
+                    {next ? (
+                      <>
+                        {next.booking.program.name}
+                        {next.booking.pickupDistrict ? ` — ${next.booking.pickupDistrict.name}` : ""}
+                        <div className="subtitle">
+                          {formatDateTime(next.plannedStart)} · {next.driver?.fullName ?? "no driver"}
+                        </div>
+                      </>
+                    ) : (
+                      <span className="subtitle">Idle</span>
+                    )}
+                  </td>
+                  {canManage && (
+                    <td>
+                      <form action={setVehicleStatus} className="inline">
+                        <input type="hidden" name="id" value={v.id} />
+                        <input
+                          type="hidden"
+                          name="status"
+                          value={v.status === "MAINTENANCE" ? "ACTIVE" : "MAINTENANCE"}
+                        />
+                        <button className="secondary" style={{ padding: "4px 10px", fontSize: 12 }}>
+                          {v.status === "MAINTENANCE" ? "Back to service" : "To maintenance"}
+                        </button>
+                      </form>
+                    </td>
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
+
+      {canManage && (
+        <div className="card">
+          <h2>Add vehicle</h2>
+          <form action={createVehicle} className="grid">
+            <label className="field">
+              Name
+              <input name="name" required placeholder="Coaster #3" />
+            </label>
+            <label className="field">
+              Plate number
+              <input name="plateNumber" required placeholder="DXB E 12345" />
+            </label>
+            <label className="field">
+              Type
+              <select name="vehicleTypeId" required>
+                {types.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} ({t.paxCapacity} pax, {t.licenseClass})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              Capacity override (optional)
+              <input name="paxCapacity" type="number" min={1} />
+            </label>
+            <button>Add vehicle</button>
+          </form>
+        </div>
+      )}
     </>
   );
 }

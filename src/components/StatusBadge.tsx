@@ -1,23 +1,51 @@
 import { labelize } from "@/lib/constants";
 
 const COLORS: Record<string, string> = {
+  // Booking pipeline
   INQUIRY: "badge-slate",
-  QUOTED: "badge-amber",
   CONFIRMED: "badge-blue",
-  PAID: "badge-violet",
+  DISPATCHED: "badge-violet",
+  IN_PROGRESS: "badge-amber",
   COMPLETED: "badge-green",
   CANCELLED: "badge-red",
-  AVAILABLE: "badge-green",
-  ON_TRIP: "badge-blue",
+  NO_SHOW: "badge-red",
+  // Trips
+  ASSIGNED: "badge-blue",
+  ACCEPTED: "badge-violet",
+  STARTED: "badge-amber",
+  // Fleet & staff
+  ACTIVE: "badge-green",
   MAINTENANCE: "badge-amber",
-  OFF_DUTY: "badge-slate",
-  INDIVIDUAL: "badge-slate",
-  CORPORATE: "badge-blue",
-  AGENCY: "badge-violet",
+  RETIRED: "badge-slate",
+  ON_LEAVE: "badge-amber",
+  INACTIVE: "badge-slate",
+  // Contracts & invoices
+  DRAFT: "badge-slate",
+  EXPIRED: "badge-slate",
+  TERMINATED: "badge-red",
+  ISSUED: "badge-blue",
+  PARTIALLY_PAID: "badge-amber",
+  PAID: "badge-green",
+  VOID: "badge-slate",
+  SUPPLIER: "badge-amber",
+  CUSTOMER: "badge-blue",
+  RECEIVABLE: "badge-blue",
+  PAYABLE: "badge-amber",
+  // Program types
   TOUR: "badge-blue",
   TRANSFER: "badge-green",
   CHARTER: "badge-violet",
-  ROUTE: "badge-amber",
+  SCHEDULED_ROUTE: "badge-amber",
+  // Roles
+  SUPER_ADMIN: "badge-red",
+  ADMIN: "badge-violet",
+  OPERATION: "badge-blue",
+  ACCOUNTANT: "badge-amber",
+  DRIVER: "badge-green",
+  GUIDE: "badge-slate",
+  // Company status
+  PENDING_APPROVAL: "badge-amber",
+  SUSPENDED: "badge-red",
 };
 
 export function StatusBadge({ value }: { value: string }) {
