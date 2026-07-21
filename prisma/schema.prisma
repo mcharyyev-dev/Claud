@@ -7,100 +7,544 @@ datasource db {
   url      = "file:./dev.db"
 }
 
-model Customer {
-  id             Int             @id @default(autoincrement())
-  name           String
-  // INDIVIDUAL | CORPORATE | AGENCY
-  type           String          @default("INDIVIDUAL")
-  email          String?
-  phone          String?
-  country        String?
-  notes          String?
-  createdAt      DateTime        @default(now())
-  bookings       Booking[]
-  communications Communication[]
+// ---------- Identity & tenancy ----------
+
+model Company {
+  id            Int       @id @default(autoincrement())
+  name          String
+  tradeName     String?
+  country       String?
+  baseCity      String?
+  timezone      String?
+  currency      String    @default("AED")
+  contactName   String?
+  contactPhone  String?
+  contactEmail  String?
+  plan          String    @default("Standard")
+  planStart     DateTime?
+  renewalDate   DateTime?
+  maxUsers      Int       @default(25)
+  maxVehicles   Int       @default(50)
+  // TRIAL | ACTIVE | SUSPENDED | CANCELLED
+  status        String    @default("ACTIVE")
+  deletedAt     DateTime?
 }
 
-model Tour {
-  id           Int       @id @default(autoincrement())
-  name         String
-  // TOUR | TRANSFER | CHARTER | ROUTE
-  type         String    @default("TOUR")
-  description  String?
-  durationDays Int       @default(1)
-  basePrice    Float     @default(0)
-  capacity     Int       @default(0)
-  active       Boolean   @default(true)
-  bookings     Booking[]
+model User {
+  id        Int       @id @default(autoincrement())
+  tenantId  Int
+  fullName  String
+  email     String
+  phone     String?
+  // COMPANY_ADMIN | ACCOUNTANT | OPERATIONS | DRIVER | GUIDE
+  role      String    @default("OPERATIONS")
+  driverId  Int?
+  guideId   Int?
+  // ACTIVE | INACTIVE | LOCKED
+  status    String    @default("ACTIVE")
+  lastLogin DateTime?
+  deletedAt DateTime?
+}
+
+// ---------- Master / reference data ----------
+
+model City {
+  id        Int       @id @default(autoincrement())
+  tenantId  Int
+  name      String
+  country   String?
+  timezone  String?
+  status    String    @default("ACTIVE")
+  deletedAt DateTime?
+  regions   Region[]
+}
+
+model Region {
+  id        Int       @id @default(autoincrement())
+  tenantId  Int
+  name      String
+  city      City      @relation(fields: [cityId], references: [id])
+  cityId    Int
+  status    String    @default("ACTIVE")
+  deletedAt DateTime?
+}
+
+model VehicleType {
+  id          Int       @id @default(autoincrement())
+  tenantId    Int
+  name        String
+  capacity    Int       @default(4)
+  luggage     Int       @default(2)
+  description String?
+  status      String    @default("ACTIVE")
+  deletedAt   DateTime?
+  vehicles      Vehicle[]
+  programPrices ProgramPrice[]
+  contractItems ContractItem[]
+}
+
+model ProgramType {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  name          String
+  description   String?
+  // HOURS | DAYS
+  durationUnit  String    @default("HOURS")
+  guideRequired Boolean   @default(false)
+  status        String    @default("ACTIVE")
+  deletedAt     DateTime?
+  programs      Program[]
+}
+
+model GuideType {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  name          String
+  description   String?
+  certRequired  Boolean   @default(false)
+  status        String    @default("ACTIVE")
+  deletedAt     DateTime?
+  guides        Guide[]
+}
+
+model ExpenseType {
+  id               Int       @id @default(autoincrement())
+  tenantId         Int
+  name             String
+  // OPERATIONAL | ADMINISTRATIVE | HR | VEHICLE
+  category         String    @default("OPERATIONAL")
+  requiresApproval Boolean   @default(false)
+  status           String    @default("ACTIVE")
+  deletedAt        DateTime?
+  expenses         Expense[]
+}
+
+// ---------- People & assets ----------
+
+model Customer {
+  id            Int         @id @default(autoincrement())
+  tenantId      Int
+  name          String
+  // INDIVIDUAL | CORPORATE | AGENCY
+  type          String      @default("INDIVIDUAL")
+  country       String?
+  cityName      String?
+  contactPerson String?
+  phone         String?
+  email         String?
+  taxNumber     String?
+  language      String?
+  creditLimit   Float       @default(0)
+  paymentTerms  String?
+  status        String      @default("ACTIVE")
+  notes         String?
+  deletedAt     DateTime?
+  operations    Operation[]
+  contracts     Contract[]
+  invoices      Invoice[]
+}
+
+model Supplier {
+  id            Int         @id @default(autoincrement())
+  tenantId      Int
+  name          String
+  // VEHICLE | GUIDE | HOTEL | SUBCONTRACTOR | OTHER
+  type          String      @default("VEHICLE")
+  contactPerson String?
+  phone         String?
+  email         String?
+  category      String?
+  bankDetails   String?
+  paymentTerms  String?
+  rating        Int         @default(0)
+  status        String      @default("ACTIVE")
+  deletedAt     DateTime?
+  vehicles      Vehicle[]
+  contracts     Contract[]
+  bills         Bill[]
 }
 
 model Vehicle {
-  id          Int       @id @default(autoincrement())
-  name        String
-  plateNumber String?
-  // BUS | MINIBUS | VAN | CAR | BOAT
-  type        String    @default("BUS")
-  seats       Int       @default(0)
-  // AVAILABLE | ON_TRIP | MAINTENANCE
-  status      String    @default("AVAILABLE")
-  bookings    Booking[]
+  id              Int           @id @default(autoincrement())
+  tenantId        Int
+  plateNumber     String
+  vehicleType     VehicleType?  @relation(fields: [vehicleTypeId], references: [id])
+  vehicleTypeId   Int?
+  make            String?
+  model           String?
+  year            Int?
+  color           String?
+  vin             String?
+  registrationNo  String?
+  registrationExp DateTime?
+  insuranceCo     String?
+  policyNo        String?
+  insuranceExp    DateTime?
+  // OWNED | RENTED | SUBCONTRACTED
+  ownership       String        @default("OWNED")
+  supplier        Supplier?     @relation(fields: [supplierId], references: [id])
+  supplierId      Int?
+  baseCityId      Int?
+  odometer        Int           @default(0)
+  // ACTIVE | MAINTENANCE | OUT_OF_SERVICE | RETIRED
+  status          String        @default("ACTIVE")
+  deletedAt       DateTime?
+  operations      Operation[]
+  fuelLogs        FuelLog[]
+  maintenance     Maintenance[]
 }
 
 model Driver {
-  id        Int       @id @default(autoincrement())
-  name      String
-  phone     String?
-  licenseNo String?
-  // AVAILABLE | ON_TRIP | OFF_DUTY
-  status    String    @default("AVAILABLE")
-  bookings  Booking[]
+  id                 Int         @id @default(autoincrement())
+  tenantId           Int
+  fullName           String
+  nationality        String?
+  idNumber           String?
+  licenseNo          String?
+  licenseClass       String?
+  licenseExp         DateTime?
+  phone              String?
+  address            String?
+  baseCityId         Int?
+  joinedAt           DateTime?
+  employmentType     String?
+  languages          String?
+  // comma-separated VehicleType ids / City ids (dispatch eligibility)
+  eligibleTypeIds    String      @default("")
+  eligibleCityIds    String      @default("")
+  defaultVehicleId   Int?
+  // ACTIVE | ON_LEAVE | SUSPENDED | INACTIVE
+  status             String      @default("ACTIVE")
+  rating             Int         @default(0)
+  deletedAt          DateTime?
+  operations         Operation[]
+  fuelLogs           FuelLog[]
+  offDays            OffDay[]
 }
 
-model Booking {
-  id             Int             @id @default(autoincrement())
-  ref            String          @unique
-  customer       Customer        @relation(fields: [customerId], references: [id])
-  customerId     Int
-  tour           Tour            @relation(fields: [tourId], references: [id])
-  tourId         Int
-  vehicle        Vehicle?        @relation(fields: [vehicleId], references: [id])
-  vehicleId      Int?
-  driver         Driver?         @relation(fields: [driverId], references: [id])
+model Guide {
+  id              Int         @id @default(autoincrement())
+  tenantId        Int
+  fullName        String
+  nationality     String?
+  idNumber        String?
+  licenseNo       String?
+  licenseExp      DateTime?
+  guideType       GuideType?  @relation(fields: [guideTypeId], references: [id])
+  guideTypeId     Int?
+  languages       String?
+  phone           String?
+  baseCityId      Int?
+  eligibleCityIds String      @default("")
+  joinedAt        DateTime?
+  // ACTIVE | ON_LEAVE | INACTIVE
+  status          String      @default("ACTIVE")
+  rating          Int         @default(0)
+  deletedAt       DateTime?
+  operations      Operation[]
+  offDays         OffDay[]
+}
+
+model Employee {
+  id             Int       @id @default(autoincrement())
+  tenantId       Int
+  fullName       String
+  position       String?
+  department     String?
+  // FULL_TIME | PART_TIME | CONTRACT
+  employmentType String    @default("FULL_TIME")
+  nationality    String?
+  idNumber       String?
+  visaExp        DateTime?
+  passportExp    DateTime?
+  joinedAt       DateTime?
+  manager        String?
+  baseLocation   String?
+  phone          String?
+  email          String?
+  emergencyContact String?
   driverId       Int?
-  startDate      DateTime
-  endDate        DateTime?
-  pax            Int             @default(1)
-  totalPrice     Float           @default(0)
-  currency       String          @default("USD")
-  // INQUIRY | QUOTED | CONFIRMED | PAID | COMPLETED | CANCELLED
-  status         String          @default("INQUIRY")
-  notes          String?
-  createdAt      DateTime        @default(now())
-  payments       Payment[]
-  communications Communication[]
+  guideId        Int?
+  // ACTIVE | RESIGNED | TERMINATED
+  status         String    @default("ACTIVE")
+  deletedAt      DateTime?
+  salaries       Salary[]
+  payrolls       Payroll[]
 }
 
-model Payment {
+// ---------- Commercial catalog ----------
+
+model Program {
+  id                Int            @id @default(autoincrement())
+  tenantId          Int
+  name              String
+  programType       ProgramType?   @relation(fields: [programTypeId], references: [id])
+  programTypeId     Int?
+  originCityId      Int?
+  destCityId        Int?
+  route             String?
+  durationHours     Float          @default(1)
+  distanceKm        Float          @default(0)
+  allowedTypeIds    String         @default("")
+  guideRequired     Boolean        @default(false)
+  inclusions        String?
+  status            String         @default("ACTIVE")
+  deletedAt         DateTime?
+  prices            ProgramPrice[]
+  operations        Operation[]
+  contractItems     ContractItem[]
+}
+
+model ProgramPrice {
+  id            Int         @id @default(autoincrement())
+  tenantId      Int
+  program       Program     @relation(fields: [programId], references: [id])
+  programId     Int
+  vehicleType   VehicleType @relation(fields: [vehicleTypeId], references: [id])
+  vehicleTypeId Int
+  price         Float       @default(0)
+  deletedAt     DateTime?
+}
+
+model Contract {
+  id           Int            @id @default(autoincrement())
+  tenantId     Int
+  // CUSTOMER_B2B | CUSTOMER_B2C | SUPPLIER
+  type         String         @default("CUSTOMER_B2B")
+  reference    String
+  customer     Customer?      @relation(fields: [customerId], references: [id])
+  customerId   Int?
+  supplier     Supplier?      @relation(fields: [supplierId], references: [id])
+  supplierId   Int?
+  startDate    DateTime?
+  endDate      DateTime?
+  autoRenew    Boolean        @default(false)
+  currency     String         @default("AED")
+  paymentTerms String?
+  creditLimit  Float          @default(0)
+  // DRAFT | ACTIVE | EXPIRED | TERMINATED
+  status       String         @default("DRAFT")
+  deletedAt    DateTime?
+  items        ContractItem[]
+}
+
+model ContractItem {
+  id            Int          @id @default(autoincrement())
+  tenantId      Int
+  contract      Contract     @relation(fields: [contractId], references: [id])
+  contractId    Int
+  program       Program      @relation(fields: [programId], references: [id])
+  programId     Int
+  vehicleType   VehicleType  @relation(fields: [vehicleTypeId], references: [id])
+  vehicleTypeId Int
+  price         Float        @default(0)
+  // TRIP | HOUR | DAY | KM
+  priceUnit     String       @default("TRIP")
+  minCharge     Float        @default(0)
+  guideFee      Float        @default(0)
+  deletedAt     DateTime?
+}
+
+// ---------- Operations ----------
+
+model Operation {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  program       Program?  @relation(fields: [programId], references: [id])
+  programId     Int?
+  scheduledAt   DateTime
+  customer      Customer? @relation(fields: [customerId], references: [id])
+  customerId    Int?
+  subSupplierId Int?
+  pax           Int       @default(1)
+  pickup        String?
+  dropoff       String?
+  destCityId    Int?
+  reqTypeId     Int?
+  vehicle       Vehicle?  @relation(fields: [vehicleId], references: [id])
+  vehicleId     Int?
+  driver        Driver?   @relation(fields: [driverId], references: [id])
+  driverId      Int?
+  guide         Guide?    @relation(fields: [guideId], references: [id])
+  guideId       Int?
+  // DRAFT | SCHEDULED | CONFIRMED | IN_PROGRESS | COMPLETED | CANCELLED | NO_SHOW
+  status        String    @default("DRAFT")
+  actualStart   DateTime?
+  actualEnd     DateTime?
+  price         Float     @default(0)
+  priceSource   String    @default("MANUAL")
+  // UNPAID | INVOICED | PAID
+  payStatus     String    @default("UNPAID")
+  invoiceId     Int?
+  contact       String?
+  remarks       String?
+  deletedAt     DateTime?
+  fuelLogs      FuelLog[]
+}
+
+model OffDay {
+  id         Int       @id @default(autoincrement())
+  tenantId   Int
+  driver     Driver?   @relation(fields: [driverId], references: [id])
+  driverId   Int?
+  guide      Guide?    @relation(fields: [guideId], references: [id])
+  guideId    Int?
+  startDate  DateTime
+  endDate    DateTime
+  // WEEKLY | ANNUAL | SICK | EMERGENCY
+  type       String    @default("WEEKLY")
+  // REQUESTED | APPROVED | REJECTED
+  status     String    @default("REQUESTED")
+  approvedBy String?
+  notes      String?
+  deletedAt  DateTime?
+}
+
+model FuelLog {
+  id          Int        @id @default(autoincrement())
+  tenantId    Int
+  vehicle     Vehicle    @relation(fields: [vehicleId], references: [id])
+  vehicleId   Int
+  date        DateTime
+  odometer    Int        @default(0)
+  liters      Float      @default(0)
+  cost        Float      @default(0)
+  station     String?
+  paymentMethod String?
+  driver      Driver?    @relation(fields: [driverId], references: [id])
+  driverId    Int?
+  operation   Operation? @relation(fields: [operationId], references: [id])
+  operationId Int?
+  deletedAt   DateTime?
+}
+
+model Maintenance {
+  id           Int       @id @default(autoincrement())
+  tenantId     Int
+  vehicle      Vehicle   @relation(fields: [vehicleId], references: [id])
+  vehicleId    Int
+  // SERVICE | REPAIR | TIRES | INSPECTION | OTHER
+  type         String    @default("SERVICE")
+  dueDate      DateTime?
+  dueOdometer  Int?
+  lastDate     DateTime?
+  provider     String?
+  cost         Float     @default(0)
+  // UPCOMING | DUE | OVERDUE | COMPLETED
+  status       String    @default("UPCOMING")
+  recurrence   String?
+  deletedAt    DateTime?
+}
+
+// ---------- Finance ----------
+
+model Salary {
+  id         Int       @id @default(autoincrement())
+  tenantId   Int
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  employeeId Int
+  // MONTHLY | DAILY | PER_TRIP | COMMISSION
+  type       String    @default("MONTHLY")
+  basic      Float     @default(0)
+  allowances Float     @default(0)
+  deductions Float     @default(0)
+  overtimeRate Float   @default(0)
+  effectiveFrom DateTime?
+  deletedAt  DateTime?
+}
+
+model Payroll {
+  id            Int       @id @default(autoincrement())
+  tenantId      Int
+  employee      Employee  @relation(fields: [employeeId], references: [id])
+  employeeId    Int
+  period        String
+  basic         Float     @default(0)
+  allowances    Float     @default(0)
+  deductions    Float     @default(0)
+  overtime      Float     @default(0)
+  netPay        Float     @default(0)
+  // PENDING | PAID
+  status        String    @default("PENDING")
+  paidAt        DateTime?
+  paymentMethod String?
+  deletedAt     DateTime?
+}
+
+model Expense {
+  id            Int          @id @default(autoincrement())
+  tenantId      Int
+  expenseType   ExpenseType? @relation(fields: [expenseTypeId], references: [id])
+  expenseTypeId Int?
+  date          DateTime
+  amount        Float        @default(0)
+  vendor        String?
+  description   String?
+  vehicleId     Int?
+  operationId   Int?
+  paymentMethod String?
+  approvedBy    String?
+  // PENDING | APPROVED | REJECTED | PAID
+  status        String       @default("PENDING")
+  deletedAt     DateTime?
+}
+
+model Invoice {
+  id          Int           @id @default(autoincrement())
+  tenantId    Int
+  customer    Customer      @relation(fields: [customerId], references: [id])
+  customerId  Int
+  contractId  Int?
+  invoiceDate DateTime
+  dueDate     DateTime?
+  subtotal    Float         @default(0)
+  taxPct      Float         @default(5)
+  total       Float         @default(0)
+  amountPaid  Float         @default(0)
+  // DRAFT | SENT | PARTIAL | PAID | OVERDUE
+  status      String        @default("DRAFT")
+  deletedAt   DateTime?
+  items       InvoiceItem[]
+}
+
+model InvoiceItem {
+  id          Int     @id @default(autoincrement())
+  tenantId    Int
+  invoice     Invoice @relation(fields: [invoiceId], references: [id])
+  invoiceId   Int
+  description String
+  qty         Float   @default(1)
+  unitPrice   Float   @default(0)
+  total       Float   @default(0)
+  operationId Int?
+  deletedAt   DateTime?
+}
+
+model Bill {
+  id         Int       @id @default(autoincrement())
+  tenantId   Int
+  supplier   Supplier  @relation(fields: [supplierId], references: [id])
+  supplierId Int
+  contractId Int?
+  billDate   DateTime
+  dueDate    DateTime?
+  total      Float     @default(0)
+  amountPaid Float     @default(0)
+  // DRAFT | RECEIVED | PARTIAL | PAID | OVERDUE
+  status     String    @default("DRAFT")
+  deletedAt  DateTime?
+}
+
+// ---------- Governance ----------
+
+model AuditLog {
   id        Int      @id @default(autoincrement())
-  booking   Booking  @relation(fields: [bookingId], references: [id])
-  bookingId Int
-  amount    Float
-  // CASH | CARD | BANK_TRANSFER | ONLINE
-  method    String   @default("CASH")
-  paidAt    DateTime @default(now())
-  note      String?
-}
-
-model Communication {
-  id         Int      @id @default(autoincrement())
-  customer   Customer @relation(fields: [customerId], references: [id])
-  customerId Int
-  booking    Booking? @relation(fields: [bookingId], references: [id])
-  bookingId  Int?
-  // PHONE | EMAIL | WHATSAPP | IN_PERSON
-  channel    String   @default("PHONE")
-  // INBOUND | OUTBOUND
-  direction  String   @default("OUTBOUND")
-  summary    String
-  at         DateTime @default(now())
+  tenantId  Int      @default(0)
+  at        DateTime @default(now())
+  userName  String   @default("system")
+  module    String
+  recordId  Int?
+  // CREATE | UPDATE | DELETE | RESTORE | IMPORT | EXPORT | DISPATCH
+  action    String
+  detail    String?
 }
